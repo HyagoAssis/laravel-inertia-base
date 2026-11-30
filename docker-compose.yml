@@ -1,0 +1,79 @@
+services:
+  # ─────────────────────────────
+  # Nginx
+  # ─────────────────────────────
+  nginx:
+    image: nginx:latest
+    container_name: laravel-base-nginx
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+    volumes:
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d
+      - ./docker/nginx/logs:/var/log/nginx
+      - ./:/var/www/html
+    networks:
+      app-network:
+        aliases:
+          - laravel-base.site
+
+  # ─────────────────────────────
+  # PHP-FPM + fila (Laravel, via supervisor)
+  # ─────────────────────────────
+  app:
+    build:
+      context: .
+      dockerfile: ./docker/Dockerfile
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+    container_name: laravel-base-app
+    user: "${UID:-1000}:${GID:-1000}"
+    depends_on:
+      - mysql
+    volumes:
+      - ./:/var/www/html
+    networks:
+      - app-network
+
+  # ─────────────────────────────
+  # MySQL
+  # ─────────────────────────────
+  mysql:
+    image: mysql:8.4
+    container_name: laravel-base-mysql
+    restart: unless-stopped
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE}
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - app-network
+
+  # ─────────────────────────────
+  # Node (Vite/Inertia — apenas dev, HMR)
+  # ─────────────────────────────
+  node:
+    image: node:22-alpine
+    container_name: laravel-base-node
+    working_dir: /var/www/html
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./:/var/www/html
+    networks:
+      - app-network
+
+volumes:
+  mysql-data:
+
+networks:
+  app-network:
+    driver: bridge
